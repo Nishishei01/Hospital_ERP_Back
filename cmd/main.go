@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/Nishishei01/Hospital_ERP_Back/internal/config"
+	handler "github.com/Nishishei01/Hospital_ERP_Back/internal/handler"
+	"github.com/Nishishei01/Hospital_ERP_Back/internal/services"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -42,13 +44,33 @@ func main() {
 
 	log.Println("Database connected successfully via pgxpool!")
 
+	// 1. ตรวจสอบและสร้างตาราง documents หากไม่มีอยู่ในฐานข้อมูล
+	_, err = pool.Exec(ctx, `
+		CREATE TABLE IF NOT EXISTS documents (
+			id SERIAL PRIMARY KEY,
+			entity_type VARCHAR(50) NOT NULL,
+			document_id VARCHAR(50) UNIQUE NOT NULL,
+			created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+			deleted_at TIMESTAMP WITH TIME ZONE
+		);
+	`)
+	if err != nil {
+		log.Fatalf("Unable to initialize database schema: %v", err)
+	}
+	log.Println("Database schema checked/initialized.")
+
 	port := os.Getenv("PORT")
 	if port == "" {
 		port = "8080"
 	}
 
+	// 2. เมาท์ Service และ Handler เข้ากับ Mux
+	svc := services.NewDocumentService(pool)
+	dh := handler.NewDocumentHandler(svc)
+	mux := handler.SetupRoutes(dh)
+
 	fmt.Printf("Starting server at port :%s\n", port)
-	if err := http.ListenAndServe(":"+port, nil); err != nil {
+	if err := http.ListenAndServe(":"+port, mux); err != nil {
 		log.Fatal(err)
 	}
 }
